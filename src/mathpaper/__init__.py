@@ -1,17 +1,12 @@
-"""mathpaper — Python-first math document generation with Typst."""
+"""mathpaper — Typst math problem authoring with Manim figures."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
-from mathpaper.document.test import Test
-from mathpaper.document.templated import TemplatedProblem
-from mathpaper.figures.base import Figure
-from mathpaper.library import ProblemLibrary, ProblemDef, problem
+from mathpaper.figures.manim import ManimFigure
+from mathpaper.figures.geometry import TriangleDiagram, LadderDiagram
 
 __all__ = [
-    "Test",
-    "TemplatedProblem",
-    "Figure",
-    "ProblemLibrary",
-    "ProblemDef",
-    "problem",
+    "ManimFigure",
+    "TriangleDiagram",
+    "LadderDiagram",
 ]

@@ -1,1 +1,0 @@
-"""Number line figure utilities."""

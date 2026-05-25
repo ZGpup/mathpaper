@@ -1,11 +1,9 @@
 // Solve a basic two-step linear equation.
 
-#import "mathpaper.typ": *
-#let ctx = json("context.json")
+#import "../mathpaper.typ": *
 
-#problem(number: ctx.number, points: ctx.points)[
-  Solve for $x$: $#math-from-str(ctx.equation)$
+#problem(points: 3)[
+  Solve for $x$: $2x + 5 = 13$
 
   #answer-space(1in)
-  #if-solution[*Answer:* $#math-from-str(ctx.answers.x)$]
 ]

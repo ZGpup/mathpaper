@@ -1,7 +1,7 @@
 """Geometry diagrams for related rates and other math problems, backed by ManimCE."""
 import numpy as np
 
-from mathpaper.figures.manim import ManimFigure
+from mathpaper.figures.manim import ManimFigure  # noqa: F401 (re-exported for convenience)
 
 
 class TriangleDiagram(ManimFigure):
@@ -19,7 +19,6 @@ class TriangleDiagram(ManimFigure):
         b_label: str | None = None,
         theta_label: str = r"\theta",
         display_angle_deg: float = 60.0,
-        width: str = "100%",
         filename: str = "triangle_diagram.png",
     ):
         from manim import Scene, Line, Arc, MathTex, BLACK, DOWN
@@ -82,8 +81,7 @@ class TriangleDiagram(ManimFigure):
 
                 self.add(side_a, side_b, side_c, lbl_a, lbl_b, arc, lbl_theta)
 
-        super().__init__(_Scene, filename, width)
-
+        super().__init__(_Scene, filename)
 
 class LadderDiagram(ManimFigure):
     """Ladder-against-wall diagram for related rates problems.
@@ -99,7 +97,6 @@ class LadderDiagram(ManimFigure):
         x_label: str | None = None,
         y_label: str = "y",
         len_label: str | None = None,
-        width: str = "100%",
         filename: str = "ladder_diagram.png",
     ):
         from manim import Scene, Line, Arrow, MathTex, VMobject, BLACK, UP, RIGHT
@@ -173,7 +170,4 @@ class LadderDiagram(ManimFigure):
                 self.add(wall, floor, ra, ladder, dot_top, dot_bot,
                          arr_dx, arr_dy, lbl_x, lbl_y, lbl_len)
 
-        super().__init__(_Scene, filename, width)
-
-
-
+        super().__init__(_Scene, filename)

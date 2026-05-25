@@ -1,11 +1,9 @@
 // Solve a linear equation requiring distribution.
 
-#import "mathpaper.typ": *
-#let ctx = json("context.json")
+#import "../mathpaper.typ": *
 
-#problem(number: ctx.number, points: ctx.points)[
-  Solve for $x$: $#math-from-str(ctx.equation)$
+#problem(points: 3)[
+  Solve for $x$: $3(x - 2) = 9$
 
   #answer-space(1in)
-  #if-solution[*Answer:* $#math-from-str(ctx.answers.x)$]
 ]

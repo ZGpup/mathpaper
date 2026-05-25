@@ -1,11 +1,9 @@
 // Factor a quadratic with a leading coefficient completely.
 
-#import "mathpaper.typ": *
-#let ctx = json("context.json")
+#import "../mathpaper.typ": *
 
-#problem(number: ctx.number, points: ctx.points)[
-  Factor completely: $#math-from-str(ctx.polynomial)$
+#problem(points: 4)[
+  Factor completely: $2x^2 - 2x - 12$
 
   #answer-space(1.2in)
-  #if-solution[*Answer:* $#math-from-str(ctx.answers.factored)$]
 ]
