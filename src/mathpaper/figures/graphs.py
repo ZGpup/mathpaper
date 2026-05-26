@@ -39,18 +39,19 @@ def _arrow_tip(graph, at_start: bool, tip_length: float, color):
 
 
 class FunctionGraph(ManimFigure):
-    """Single-function Cartesian graph on clean axes.
+    """Cartesian graph of one or more functions on clean axes.
 
     Args:
-        func:              Callable f(x) -> y to plot.
+        func:              Callable f(x) -> y, or a list of callables to plot.
         x_range:           [x_min, x_max] for the axes and plot domain.
         y_range:           [y_min, y_max] for the axes.
         x_step:            Axis tick interval along x (default 1).
         y_step:            Axis tick interval along y (default 1).
         x_length:          Axis length in Manim units (default 5).
         y_length:          Axis length in Manim units (default 5).
-        color:             Manim color for the curve (default RED).
-        stroke_width:      Stroke width of the curve (default 8).
+        color:             Manim color (or list of colors, one per function).
+                           Defaults to RED for any entry that is None.
+        stroke_width:      Stroke width (or list, one per function; default 8).
         axis_stroke_width: Stroke width of the axes (default 4).
         include_numbers:   Show tick-mark numbers (default False).
         grid_lines:        Draw grid lines at each tick (default False).
@@ -59,8 +60,13 @@ class FunctionGraph(ManimFigure):
         end_arrows:        Add arrowheads at curve ends that reach the axis
                            boundary, indicating the function continues (default False).
         arrow_tip_length:  Size of the end arrowheads in Manim units (default 0.2).
-        clip_to_y_range:   Stop drawing the curve when it exits the y_range instead
-                           of letting it overflow the axes (default False).
+        clip_to_y_range:   Stop drawing curves when they exit y_range instead
+                           of letting them overflow the axes (default False).
+        labeled_points:    List of (x, y) tuples to mark with a filled dot and
+                           coordinate label (default None).
+        dot_radius:        Radius of labeled-point dots in Manim units (default 0.08).
+        extra_mobs_fn:     Optional callable(axes) -> list[Mobject] for injecting
+                           custom Manim objects (arcs, labels, etc.) into the scene.
         filename:          Output PNG filename (default "function_graph.png").
     """
 
@@ -74,7 +80,7 @@ class FunctionGraph(ManimFigure):
         x_length: float = 5,
         y_length: float = 5,
         color=None,
-        stroke_width: float = 8,
+        stroke_width=8,
         axis_stroke_width: float = 4.0,
         include_numbers: bool = False,
         grid_lines: bool = False,
@@ -83,14 +89,36 @@ class FunctionGraph(ManimFigure):
         end_arrows: bool = False,
         arrow_tip_length: float = 0.2,
         clip_to_y_range: bool = False,
+        labeled_points: list[tuple] | None = None,
+        dot_radius: float = 0.08,
+        extra_mobs_fn=None,
         filename: str = "function_graph.png",
     ):
         from manim import Scene, Axes, RED
 
-        _func = func
+        # Normalize func and color/stroke_width to parallel lists.
+        _funcs = func if isinstance(func, list) else [func]
+        _n = len(_funcs)
+
+        if isinstance(color, list):
+            _colors = [(c if c is not None else RED) for c in color]
+            while len(_colors) < _n:
+                _colors.append(RED)
+        else:
+            _colors = [(color if color is not None else RED)] * _n
+
+        if isinstance(stroke_width, list):
+            _stroke_widths = list(stroke_width)
+            while len(_stroke_widths) < _n:
+                _stroke_widths.append(8)
+        else:
+            _stroke_widths = [stroke_width] * _n
+
         _x_range = x_range
         _y_range = y_range
-        _color = color if color is not None else RED
+        _labeled_points = labeled_points or []
+        _dot_radius = dot_radius
+        _extra_mobs_fn = extra_mobs_fn
 
         class _Scene(Scene):
             def construct(self):
@@ -130,22 +158,46 @@ class FunctionGraph(ManimFigure):
                         p2 = axes.coords_to_point(_x_range[1], yi)
                         grid_mobs.append(Line(p1, p2, color=_gc, stroke_width=grid_stroke_width))
 
-                if clip_to_y_range:
-                    xs = np.linspace(_x_range[0], _x_range[1], 2000)
-                    ys = np.array([float(_func(xi)) for xi in xs])
-                    valid = np.isfinite(ys) & (ys >= _y_range[0]) & (ys <= _y_range[1])
-                    plot_x_range = [float(xs[valid][0]), float(xs[valid][-1])] if valid.any() else _x_range
-                    graph = axes.plot(_func, x_range=plot_x_range, color=_color, stroke_width=stroke_width)
-                else:
-                    graph = axes.plot(_func, color=_color, stroke_width=stroke_width)
+                graphs = []
+                for fn, col, sw in zip(_funcs, _colors, _stroke_widths):
+                    if clip_to_y_range:
+                        xs = np.linspace(_x_range[0], _x_range[1], 2000)
+                        ys = np.array([float(fn(xi)) for xi in xs])
+                        valid = np.isfinite(ys) & (ys >= _y_range[0]) & (ys <= _y_range[1])
+                        plot_x_range = [float(xs[valid][0]), float(xs[valid][-1])] if valid.any() else _x_range
+                        g = axes.plot(fn, x_range=plot_x_range, color=col, stroke_width=sw)
+                    else:
+                        g = axes.plot(fn, color=col, stroke_width=sw)
+                    graphs.append(g)
+
                 tips = []
                 if end_arrows:
-                    # Single curve always spans the full x_range, so both ends get arrows.
-                    for at_start in (True, False):
-                        t = _arrow_tip(graph, at_start, arrow_tip_length, _color)
-                        if t is not None:
-                            tips.append(t)
-                self.add(*grid_mobs, axes, graph, *tips)
+                    for g, col in zip(graphs, _colors):
+                        for at_start in (True, False):
+                            t = _arrow_tip(g, at_start, arrow_tip_length, col)
+                            if t is not None:
+                                tips.append(t)
+
+                extra_mobs = list(_extra_mobs_fn(axes)) if _extra_mobs_fn is not None else []
+
+                point_mobs = []
+                for (px, py) in _labeled_points:
+                    from manim import Dot, MathTex, RIGHT, UP
+                    pt = axes.coords_to_point(px, py)
+                    dot = Dot(point=pt, radius=_dot_radius, color=BLACK)
+
+                    def _fmt(v):
+                        return str(int(v)) if v == int(v) else f"{v:g}"
+
+                    label = MathTex(
+                        rf"({_fmt(px)},\, {_fmt(py)})",
+                        color=BLACK,
+                        font_size=24,
+                    )
+                    label.next_to(dot, UP * 0.6 + RIGHT * 0.6, buff=0.1)
+                    point_mobs.extend([dot, label])
+
+                self.add(*grid_mobs, axes, *graphs, *tips, *extra_mobs, *point_mobs)
 
         super().__init__(_Scene, filename)
 
