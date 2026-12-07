@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `#p[…]` / `#sp[…]` — shorthands for a single-column `#parts[…]` / `#subparts[…]`
+  call. Use one per item with `#ws()` between, which mirrors the multi-column
+  pattern exactly.
+
+### Changed
+
+- `#parts` and `#subparts` are now always laid out as a grid; their special
+  single-column "flat" rendering paths (and the inline-`#ws()` parsing) were
+  removed. Workspace (`#ws()`) now always goes *between* items at the problem
+  level rather than inside an item — every level shares one uniform pattern.
+- A `#problem` whose body opens with `#p` / `#parts` now starts the first part
+  on the same line as the problem number (`1. [5] a) …`) instead of on a line
+  of its own.
+
 ## [0.1.0] - 2026-05-13
 
 ### Added

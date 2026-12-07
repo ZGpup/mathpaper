@@ -2,16 +2,26 @@
 //
 // Three-level hierarchy:  #problem > #parts (a, b, c…) > #subparts (i, ii, iii…)
 //
-// Workspace / fill:
+// Parts are always laid out as a grid. One #parts call renders one row of
+// `columns` items, labeled a) b) c) … automatically; the part counter
+// continues across adjacent #parts calls. Single- and multi-column problems
+// use the *same* pattern — one call per row, with #ws() between:
+//
+//   single column                  two columns
+//   ─────────────                  ───────────
+//   #p[First part.]                #parts(columns: 2)[$f(x)$][$g(x)$]
+//   #ws()                          #ws()
+//   #p[Second part.]               #parts(columns: 2)[$h(x)$][$k(x)$]
+//   #ws()                          #ws()
+//
+// #p[…] is just shorthand for a single-column #parts[…] call.
+//
+// Workspace / fill (place between parts, at the problem level):
 //   #ws()   equivalent to \vfill (one equal share of remaining space)
 //   #ws(2)  equivalent to \vfill\vfill (double share)
 //
-// Multi-column parts (replaces \ditem / \titem / \qitem / \pitem):
-//   #parts(columns: 2)[$f(x)$][$g(x)$][$h(x)$][$k(x)$]
-//   — labels a) b) c) d) automatically; same counter as adjacent #parts calls
-//
 // Side figure (replaces \drapebox pattern):
-//   #side-figure(image("fig.png"), width: 35%)[#parts[a][b][c]]
+//   #side-figure(image("fig.png"), width: 35%)[#p[a] #ws() #p[b] #ws()]
 
 
 // ── Counters ──────────────────────────────────────────────────────────────────
@@ -19,6 +29,18 @@
 #let _prob    = counter("mp-prob")
 #let _part    = counter("mp-part")
 #let _subpart = counter("mp-subpart")
+
+#let _total-points   = state("mp-total-points", 0)
+#let _total-problems = state("mp-total-problems", 0)
+
+// Set by a #problem whose body opens with #parts: holds (points: …) so that
+// first parts row can draw the problem label at the start of its line. none
+// otherwise.
+#let _lead = state("mp-lead", none)
+
+// Final tallies — usable inline as #total-points / #total-problems.
+#let total-points   = context _total-points.final()
+#let total-problems = context _total-problems.final()
 
 
 // ── Page setup ────────────────────────────────────────────────────────────────
@@ -74,8 +96,11 @@
 //   #ws(2)  → two shares (double workspace vs. #ws())
 //   #ws(3)  → three shares
 //
-// Typical single-column pattern:
-//   #parts[Part a. #ws()][Part b. #ws()][Part c. #ws()]
+// Single-column pattern (one #p per part, workspace between):
+//   #p[Part a.]
+//   #ws()
+//   #p[Part b.]
+//   #ws()
 //
 // Multi-column pattern (workspace after the whole row):
 //   #parts(columns: 2)[$f(x)$][$g(x)$]
@@ -101,19 +126,46 @@
 //
 // Each #problem call increments the global problem counter.
 // Part labels always restart at a) inside a new problem.
+//
+// A problem that opens directly with #p / #parts puts the first part on the
+// same line as the number — *1. [5]* *a)* … — instead of a line of its own.
 
-#let problem(points: none, body) = {
+// The bold "1. [5]" label. Call inside context. The non-breaking space keeps
+// it on one line even when placed in a column narrower than it is.
+#let _prob-label(points) = {
+  let n = _prob.display()
+  if points != none { [*#n.~[#points]*] } else { [*#n.*] }
+}
+
+// First child of `body` that isn't whitespace, looking inside sequences.
+#let _first-child(body) = {
+  if body.func() != [].func() { return body }
+  for c in body.children {
+    if c.func() in (parbreak, [ ].func()) { continue }
+    return _first-child(c)
+  }
+  none
+}
+
+#let problem(points: none, bonus: false, body) = {
   _prob.step()
   _part.update(0)
   _subpart.update(0)
-  block(above: 1.5em, below: 0.2em, {
-    context {
-      let n = _prob.display()
-      if points != none {
-        [*#n. [#points]*#h(0.5em)]
-      } else {
-        [*#n.*#h(0.5em)]
-      }
+  if not bonus {
+    _total-problems.update(n => n + 1)
+    if points != none {
+      _total-points.update(n => n + points)
+    }
+  }
+  let first = _first-child(body)
+  let leads-with-parts = (
+    first != none and first.func() == metadata and first.value == "mp-parts"
+  )
+  block(width: 100%, above: 1.5em, below: 0.2em, {
+    if leads-with-parts {
+      _lead.update((points: points))
+    } else {
+      context [#_prob-label(points)#h(0.5em)]
     }
     body
   })
@@ -121,9 +173,14 @@
 
 
 // ── Parts ─────────────────────────────────────────────────────────────────────
-// Equivalent to the Latex \begin{parts} environment, but also covers all column usage patterns (\ditem \titem etc and also multiple choice).
-// Variadic labeled sub-items. The part counter continues across adjacent
-// #parts calls within the same problem so long as the style is the same, changed style resets counter (counter resets in #problem).
+// Equivalent to the LaTeX \begin{parts} environment, and also covers all column
+// usage patterns (\ditem \titem etc. and multiple choice).
+//
+// Always laid out as a grid: one #parts call renders one row of `columns`
+// labeled items. The part counter continues across adjacent #parts calls within
+// the same problem (so long as the style is the same); it resets in #problem, or
+// on demand via reset: true. Put #ws() *between* calls, at the problem level, to
+// give workspace — never inside an item (a grid cell traps the fill).
 //
 // columns:   items per row — 1 (default, single column), 2, 3, 4 …
 // style:     "fr" → a) b) c) …    "mc" → (A) (B) (C) …
@@ -134,9 +191,11 @@
 // reset:     restart the part counter at 1 before this call. Useful when
 //            switching styles within one problem (e.g. "I" list then "mc").
 //
-// Single-column with per-part workspace — #ws() distributes page space naturally:
-//   #parts[First part. #ws()][Second part. #ws()][Third part. #ws()]
-//   #parts[First part. #ws()][Second part. #ws(2)][Third part. #ws()]  ← b) gets double space
+// Single column — use #p[…], one call per part, with #ws() between:
+//   #p[First part.]
+//   #ws()
+//   #p[Second part.]    ← labeled b); counter continues across calls
+//   #ws(2)              ← b) gets double the workspace below it
 //
 // Two-column computation block (workspace after the grid):
 //   #parts(columns: 2)[$integral_0^1 x^2 dif x$][$der(sin x, x)$]
@@ -156,6 +215,8 @@
 //   #parts(style: "mc", columns: 5, reset: true)[*I.* only][*II.* only]…
 
 #let parts(columns: 1, style: "fr", no-indent: auto, reset: false, ..args) = {
+  // Marker #problem looks for to tell that its body opens with parts.
+  metadata("mp-parts")
   if reset { _part.update(0) }
   let indent = if no-indent == auto {
     if style == "mc" { 0pt } else { 1.5em }
@@ -167,43 +228,42 @@
   let lbl-w = if style == "mc" or style == "I" or style == "i" { 2.2em } else { 1.8em }
   let items = args.pos()
 
-  if columns == 1 {
-    // Flat output — no wrapping container. Labels are placed inline via h() so
-    // v(1fr) from #ws() inside any item distributes at the caller's level
-    // (typically the #problem block), making all workspaces share page space.
-    // #ws(2) gives double share; weights work between items as expected.
-    v(0.5em)
-    for (i, body) in items.enumerate() {
-      _part.step()
-      _subpart.update(0)
-      if i > 0 { v(0.8em) }
-      context {
-        let lbl = if style == "mc" {
-          [*(#_part.display("A"))*]
-        } else if style == "I" {
-          strong([#_part.display("I").])
-        } else if style == "i" {
-          [#_part.display("i").]
-        } else {
-          [*#_part.display("a"))*]
-        }
-        [#h(indent)#box(width: lbl-w, align(right, lbl))#h(0.4em)#body]
+  let labeled = items.enumerate().map(((i, body)) => {
+    _part.step()
+    _subpart.update(0)
+    context {
+      let lbl = if style == "mc" {
+        [*(#_part.display("A"))*]
+      } else if style == "I" {
+        strong([#_part.display("I").])
+      } else if style == "i" {
+        [#_part.display("i").]
+      } else {
+        [*#_part.display("a"))*]
       }
-    }
-  } else {
-    let labeled = items.map(body => {
-      _part.step()
-      _subpart.update(0)
-      context {
-        let lbl = if style == "mc" {
-          [*(#_part.display("A"))*]
-        } else if style == "I" {
-          strong([#_part.display("I").])
-        } else if style == "i" {
-          [#_part.display("i").]
-        } else {
-          [*#_part.display("a"))*]
+      let lead = _lead.get()
+      if i == 0 and lead != none {
+        // Share the line with the problem label, which sits flush left as
+        // usual. The part label keeps its normal spot unless the problem
+        // label runs into it; then the label and the first line of the body
+        // move right just enough, and later lines still align with b), c)….
+        let head = _prob-label(lead.points)
+        let lbl-x = (indent + lbl-w).to-absolute() - measure(lbl).width
+        let shift = calc.max(0pt, measure(head).width + (0.5em).to-absolute() - lbl-x)
+        let text = body
+        if shift > 0pt and body.func() == [].func() and body.children.len() > 0 and body.children.first().func() == [ ].func() {
+          text = body.children.slice(1).join()
         }
+        grid(
+          columns: (lbl-w, 1fr),
+          column-gutter: 0.4em,
+          {
+            place(top + left, dx: -indent, head)
+            place(top + right, dx: shift, lbl)
+          },
+          if shift > 0pt [#h(shift)#text] else { text },
+        )
+      } else {
         grid(
           columns: (lbl-w, 1fr),
           column-gutter: 0.4em,
@@ -211,69 +271,74 @@
           body,
         )
       }
-    })
-    pad(left: indent, top: 0.5em,
-      grid(
-        columns: (1fr,) * columns,
-        column-gutter: 1.5em,
-        row-gutter: 1em,
-        ..labeled,
-      )
+    }
+  })
+  context pad(left: indent, top: if _lead.get() == none { 0.5em } else { 0pt },
+    grid(
+      columns: (1fr,) * columns,
+      column-gutter: 1.5em,
+      row-gutter: 1em,
+      ..labeled,
     )
-  }
+  )
+  _lead.update(none)
 }
+
+// #p[…] — shorthand for a single-column #parts[…] call. One #p per part, with
+// #ws() between, gives the same layout flow as the multi-column pattern. Takes
+// all the same options as #parts (e.g. #p(style: "mc")[…], #p(reset: true)[…]).
+#let p = parts
 
 
 // ── Subparts ──────────────────────────────────────────────────────────────────
 //
-// Roman-numeral sub-items — third level of the hierarchy.
-// Subpart counter resets automatically at the start of each new #parts item.
+// Roman-numeral sub-items (i, ii, iii…) — third level of the hierarchy. Always
+// laid out as a grid, exactly like #parts. The subpart counter continues across
+// adjacent #subparts calls and resets at the start of each new part (#p / #parts
+// item). As with #parts, put #ws() *between* calls at the problem level — never
+// inside a sub-item (a grid cell collapses the fill to nothing).
 //
 // columns:   items per row (same as #parts)
-// no-indent: suppress the left padding. Defaults to true (no indent).
+// no-indent: suppress the left padding. Defaults to false (indented).
 //
-//   #parts[
-//     Part a. Find each derivative.
-//     #subparts[$sin x$ #ws()][$cos x$ #ws()][$tan x$ #ws()]
-//   ][Part b. #ws()]
+// Use #sp[…], one call per sub-item, with #ws() between (same pattern as #p):
+//   #p[Part a. Find each derivative.]
+//   #sp[$sin x$]
+//   #ws()
+//   #sp[$cos x$]
+//   #ws()
+//   #p[Part b.]
+//   #ws()
 
 #let subparts(columns: 1, no-indent: false, ..args) = {
   let indent = if no-indent { 0pt } else { 1.3em }
   let lbl-w = 1.8em
   let items = args.pos()
-  if columns == 1 {
-    v(0.3em)
-    for (i, body) in items.enumerate() {
-      _subpart.step()
-      if i > 0 { v(0.6em) }
-      context {
-        let lbl = [#emph(_subpart.display("i")).]
-        [#h(indent)#box(width: lbl-w, align(right, lbl))#h(0.4em)#body]
-      }
-    }
-  } else {
-    let labeled = items.map(body => {
-      _subpart.step()
-      context {
-        let lbl = [#emph(_subpart.display("i")).]
-        grid(
-          columns: (lbl-w, 1fr),
-          column-gutter: 0.4em,
-          align(right + top, lbl),
-          body,
-        )
-      }
-    })
-    pad(left: indent, top: 0.3em,
+  let labeled = items.map(body => {
+    _subpart.step()
+    context {
+      let lbl = [#emph(_subpart.display("i")).]
       grid(
-        columns: (1fr,) * columns,
-        column-gutter: 1.3em,
-        row-gutter: 0.8em,
-        ..labeled,
+        columns: (lbl-w, 1fr),
+        column-gutter: 0.4em,
+        align(right + top, lbl),
+        body,
       )
+    }
+  })
+  pad(left: indent, top: 0.3em,
+    grid(
+      columns: (1fr,) * columns,
+      column-gutter: 1.3em,
+      row-gutter: 0.8em,
+      ..labeled,
     )
-  }
+  )
 }
+
+// #sp[…] — shorthand for a single-column #subparts[…] call. One #sp per
+// sub-item, with #ws() between, at the problem level (same pattern as #p).
+#let sp = subparts
 
 
 // ── Side figure ───────────────────────────────────────────────────────────────
